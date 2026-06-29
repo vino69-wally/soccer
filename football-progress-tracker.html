@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>踢球进步记录器</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    background: #0a0a0a;
+    min-height: 100vh;
+    color: #fff;
+    overflow-x: hidden;
+  }
+  .bg-field {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(34,120,60,0.3) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 100%, rgba(20,80,40,0.15) 0%, transparent 50%),
+      linear-gradient(180deg, #0d1a0d 0%, #0a0f0a 40%, #080808 100%);
+    z-index: -2;
+  }
+  .bg-lines {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 80px, rgba(255,255,255,0.015) 80px, rgba(255,255,255,0.015) 81px),
+      repeating-linear-gradient(90deg, transparent, transparent 80px, rgba(255,255,255,0.015) 80px, rgba(255,255,255,0.015) 81px);
+  }
+  .container { max-width: 480px; margin: 0 auto; padding: 16px 16px 60px; }
+
+  /* Header */
+  .header { text-align: center; padding: 32px 0 20px; }
+  .header h1 {
+    font-size: 28px; font-weight: 900; letter-spacing: 3px;
+    background: linear-gradient(135deg, #e8e8e8 0%, #4ade80 50%, #e8e8e8 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    animation: shimmer 3s linear infinite;
+  }
+  @keyframes shimmer { to { background-position: 200% center; } }
+  .header .sub { color: rgba(255,255,255,0.35); font-size: 13px; margin-top: 6px; letter-spacing: 1px; }
+  .header .line {
+    width: 60px; height: 2px; margin: 12px auto 0;
+    background: linear-gradient(90deg, transparent, #4ade80, transparent);
+  }
+
+  /* Cards */
+  .card {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px; padding: 20px; margin-bottom: 16px;
+    backdrop-filter: blur(10px);
+  }
+  .card-title {
+    font-size: 15px; font-weight: 700; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+    color: rgba(255,255,255,0.9);
+  }
+  .card-title .dot { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+
+  /* Inputs */
+  input[type="text"], select {
+    width: 100%; padding: 13px 16px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04); color: #fff;
+    font-size: 15px; outline: none; transition: all 0.3s;
+  }
+  input[type="text"]:focus, select:focus {
+    border-color: rgba(74,222,128,0.5);
+    background: rgba(255,255,255,0.06);
+    box-shadow: 0 0 20px rgba(74,222,128,0.08);
+  }
+  input::placeholder { color: rgba(255,255,255,0.25); }
+
+  /* Body Map */
+  .body-map-wrap {
+    display: flex; justify-content: center; position: relative;
+  }
+  .body-map-svg { width: 300px; height: 480px; }
+  .body-summary .body-map-svg { width: 190px; height: 310px; }
+
+  /* 卡通人物部位颜色 */
+  .part-skin { fill: #e8b87d; }
+  .part-hair { fill: #2a2a2a; }
+  .part-shirt { fill: #f8fafc; }
+  .part-sleeve { fill: #3b82f6; }
+  .part-shorts { fill: #3b82f6; }
+  .part-socks { fill: #f8fafc; }
+  .part-shoes { fill: #3b82f6; }
+
+  .body-part {
+    stroke: rgba(0,0,0,0.18);
+    stroke-width: 0.8;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .body-part:hover {
+    filter: brightness(1.15);
+    stroke: rgba(74,222,128,0.8);
+    stroke-width: 1.5;
+  }
+  .body-part.strengthened {
+    fill: #22c55e !important;
+    stroke: #16a34a;
+    filter: none;
+  }
+  .body-part.injured {
+    fill: #ef4444 !important;
+    stroke: #b91c1c;
+    filter: none;
+  }
+
+  .legend {
+    display: flex; justify-content: center; gap: 24px; margin-top: 12px;
+    font-size: 12px; color: rgba(255,255,255,0.5);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid; }
+  .legend-dot.normal { background: #e8b87d; border-color: rgba(0,0,0,0.2); }
+  .legend-dot.str { background: #22c55e; border-color: #16a34a; }
+  .legend-dot.inj { background: #ef4444; border-color: #b91c1c; }
+
+  /* 部位标签 */
+  .part-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; justify-content: center; }
+  .part-tag {
+    padding: 4px 10px; border-radius: 10px; font-size: 11px; font-weight: 600;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s;
+    user-select: none;
+  }
+  .part-tag:hover { background: rgba(255,255,255,0.1); border-color: rgba(74,222,128,0.4); color: #fff; }
+  .part-tag.active-str { background: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.4); color: #4ade80; }
+  .part-tag.active-inj { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.4); color: #f87171; }
+
+  /* Popup */
+  .part-popup {
+    position: absolute;
+    background: rgba(10,10,10,0.95);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 14px; padding: 12px;
+    display: none; z-index: 100; min-width: 150px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .part-popup .popup-title { font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #fff; }
+  .popup-btns { display: flex; gap: 6px; justify-content: center; }
+  .popup-btn {
+    padding: 7px 14px; border-radius: 8px; border: none;
+    font-size: 12px; cursor: pointer; font-weight: 700;
+  }
+  .popup-btn.strengthen { background: #22c55e; color: #fff; }
+  .popup-btn.injure { background: #ef4444; color: #fff; }
+  .popup-btn.clear { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }
+
+  /* Hex Radar */
+  .radar-wrap {
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .radar-svg { width: 300px; height: 300px; }
+  .radar-hex-grid { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 1; }
+  .radar-hex-line { stroke: rgba(255,255,255,0.06); stroke-width: 1; }
+  .radar-hex-data {
+    fill: rgba(74,222,128,0.2);
+    stroke: #4ade80;
+    stroke-width: 2;
+    transition: all 0.3s;
+  }
+  .radar-hex-data.full { fill: rgba(74,222,128,0.35); }
+  .radar-dot { fill: #4ade80; r: 4; transition: all 0.2s; }
+  .radar-label {
+    fill: rgba(255,255,255,0.7);
+    font-size: 13px; font-weight: 700;
+    text-anchor: middle; dominant-baseline: middle;
+  }
+  .radar-value {
+    fill: #4ade80;
+    font-size: 15px; font-weight: 900;
+    text-anchor: middle;
+    text-shadow: 0 0 8px rgba(74,222,128,0.5);
+  }
+  .radar-value-zero {
+    fill: rgba(255,255,255,0.25);
+    font-size: 13px; font-weight: 700;
+    text-anchor: middle;
+  }
+  .radar-click-hint {
+    font-size: 11px; color: rgba(255,255,255,0.3);
+    text-align: center; margin-top: 8px;
+  }
+
+  /* Skill value selector */
+  .skill-list { display: flex; flex-direction: column; gap: 8px; }
+  .skill-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px; border-radius: 12px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    cursor: pointer; transition: all 0.2s;
+    user-select: none;
+  }
+  .skill-row:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.12); }
+  .skill-row:active { transform: scale(0.98); }
+  .skill-icon { font-size: 18px; }
+  .skill-name { font-size: 15px; font-weight: 600; flex: 1; }
+  .skill-val-box {
+    min-width: 36px; height: 36px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 900;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.3);
+    transition: all 0.2s;
+  }
+  .skill-row:hover .skill-val-box { border-color: rgba(255,255,255,0.2); }
+  .skill-val-box.active {
+    background: rgba(74,222,128,0.15);
+    border-color: rgba(74,222,128,0.4);
+    color: #4ade80;
+    box-shadow: 0 0 12px rgba(74,222,128,0.15);
+  }
+
+  /* Buttons */
+  .btn-primary {
+    width: 100%; padding: 16px; border-radius: 14px; border: none;
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    color: #fff; font-size: 16px; font-weight: 800;
+    cursor: pointer; margin-top: 8px;
+    transition: transform 0.15s, box-shadow 0.15s;
+    letter-spacing: 1px;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(34,197,94,0.3); }
+  .btn-secondary {
+    width: 100%; padding: 14px; border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.7);
+    font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 10px;
+    transition: all 0.2s;
+  }
+  .btn-secondary:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.2); }
+
+  /* Result */
+  .result-section { display: none; }
+  .result-header { text-align: center; padding: 24px 0 16px; }
+  .result-header h2 { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+  .result-header .meta { color: rgba(255,255,255,0.35); font-size: 13px; margin-top: 4px; }
+  .result-header .divider {
+    width: 40px; height: 2px; margin: 12px auto 0;
+    background: linear-gradient(90deg, transparent, rgba(74,222,128,0.6), transparent);
+  }
+
+  .body-summary { display: flex; justify-content: center; margin: 8px 0; }
+  .body-summary .body-part { pointer-events: none; }
+
+  .status-tags { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+  .status-tag {
+    padding: 5px 14px; border-radius: 20px; font-size: 12px; font-weight: 700;
+  }
+  .status-tag.str { background: rgba(74,222,128,0.12); border: 1px solid rgba(74,222,128,0.3); color: #4ade80; }
+  .status-tag.inj { background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.3); color: #f87171; }
+
+  .radar-result { display: flex; justify-content: center; }
+  .radar-result svg { width: 260px; height: 260px; }
+
+  .share-tip {
+    text-align: center; font-size: 11px;
+    color: rgba(255,255,255,0.25); margin-top: 16px; padding: 0 20px;
+  }
+
+  /* History */
+  .history-item {
+    background: rgba(255,255,255,0.03); border-radius: 14px;
+    padding: 14px; margin-bottom: 10px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.06);
+    transition: all 0.2s;
+  }
+  .history-item:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.12); }
+  .history-item .h-top { display: flex; justify-content: space-between; align-items: center; }
+  .history-item .h-name { font-weight: 700; font-size: 15px; }
+  .history-item .h-date { font-size: 12px; color: rgba(255,255,255,0.3); }
+  .history-item .h-tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .h-tag {
+    font-size: 11px; padding: 3px 10px; border-radius: 12px;
+    background: rgba(74,222,128,0.1); color: #4ade80;
+    border: 1px solid rgba(74,222,128,0.2);
+  }
+  .h-tag.inj { background: rgba(248,113,113,0.1); color: #f87171; border-color: rgba(248,113,113,0.2); }
+  .h-tag.skill { background: rgba(96,165,250,0.1); color: #60a5fa; border-color: rgba(96,165,250,0.2); }
+
+  @media (max-width: 400px) {
+    .body-map-svg { width: 260px; height: 420px; }
+    .radar-svg { width: 260px; height: 260px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-field"></div>
+<div class="bg-lines"></div>
+
+<div class="container">
+
+  <div class="header">
+    <h1>FOOTBALL TRACKER</h1>
+    <div class="sub">记录每场比赛的身体状态与能力成长</div>
+    <div class="line"></div>
+  </div>
+
+  <!-- 输入区 -->
+  <div id="inputSection">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 球员信息</div>
+      <input type="text" id="playerName" placeholder="输入你的名字">
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 比赛日期</div>
+      <select id="matchDate"><option value="">选择比赛日期</option></select>
+    </div>
+
+    <!-- 人体图 -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 身体状态</div>
+      <p style="font-size:11px;color:rgba(255,255,255,0.3);margin-bottom:12px;">点击人物部位或下方标签标记状态</p>
+      <div class="body-map-wrap">
+        <svg class="body-map-svg" viewBox="0 0 340 520" id="bodyMapSvg">
+          <!-- 阴影 -->
+          <ellipse cx="170" cy="505" rx="70" ry="8" fill="rgba(0,0,0,0.25)"/>
+
+          <!-- 头部 -->
+          <path class="body-part part-skin" data-part="头部" d="
+            M170 18 C150 18,135 28,132 42 C129 52,130 62,135 70
+            C140 78,150 82,162 82 L178 82
+            C190 82,200 78,205 70 C210 62,211 52,208 42
+            C205 28,190 18,170 18 Z"/>
+          <!-- 头发 -->
+          <path class="body-part part-hair" data-part="头部" d="
+            M170 16 C150 16,132 26,130 40 C128 48,129 55,132 60
+            C134 52,138 46,145 44 C152 42,160 44,170 44
+            C180 44,188 42,195 44 C202 46,206 52,208 60
+            C211 55,212 48,210 40 C208 26,190 16,170 16 Z"/>
+
+          <!-- 脖子 -->
+          <path class="body-part part-skin" data-part="脖子" d="
+            M155 78 L155 92 C155 96,160 98,170 98
+            C180 98,185 96,185 92 L185 78
+            C180 80,175 81,170 81 C165 81,160 80,155 78 Z"/>
+
+          <!-- 左肩/袖子顶部 -->
+          <path class="body-part part-sleeve" data-part="左肩" d="
+            M150 82 C130 84,110 90,100 100 C95 106,93 114,95 120
+            C97 124,103 124,108 120 C115 114,125 108,135 104
+            C142 100,148 96,150 92 Z"/>
+
+          <!-- 右肩/袖子顶部 -->
+          <path class="body-part part-sleeve" data-part="右肩" d="
+            M190 82 C210 84,230 90,240 100 C245 106,247 114,245 120
+            C243 124,237 124,232 120 C225 114,215 108,205 104
+            C198 100,192 96,190 92 Z"/>
+
+          <!-- 胸部 -->
+          <path class="body-part part-shirt" data-part="胸部" d="
+            M150 92 C145 96,140 102,138 110 C136 120,135 130,135 140
+            C135 148,138 155,145 158 C152 160,160 161,170 161
+            C180 161,188 160,195 158 C202 155,205 148,205 140
+            C205 130,204 120,202 110 C200 102,195 96,190 92
+            C185 90,178 89,170 89 C162 89,155 90,150 92 Z"/>
+          <!-- 球衣V领 -->
+          <path d="M170 89 L165 105 L170 112 L175 105 Z" fill="#e2e8f0" opacity="0.5" pointer-events="none"/>
+          <!-- 球衣条纹 -->
+          <line x1="138" y1="120" x2="202" y2="120" stroke="#e2e8f0" stroke-width="1.5" opacity="0.3" pointer-events="none"/>
+          <line x1="136" y1="135" x2="204" y2="135" stroke="#e2e8f0" stroke-width="1.5" opacity="0.3" pointer-events="none"/>
+
+          <!-- 腹部 -->
+          <path class="body-part part-shirt" data-part="腹部" d="
+            M145 158 C142 162,140 170,140 178 C140 186,142 192,148 196
+            C154 199,162 200,170 200 C178 200,186 199,192 196
+            C198 192,200 186,200 178 C200 170,198 162,195 158
+            C190 160,182 161,170 161 C158 161,150 160,145 158 Z"/>
+
+          <!-- 左上臂 -->
+          <path class="body-part part-skin" data-part="左上臂" d="
+            M100 118 C90 124,80 134,76 148 C72 162,74 176,80 184
+            C84 188,90 188,95 184 C102 178,108 168,112 156
+            C116 144,116 132,112 124 C110 120,106 118,100 118 Z"/>
+
+          <!-- 右上臂 -->
+          <path class="body-part part-skin" data-part="右上臂" d="
+            M240 118 C250 124,260 134,264 148 C268 162,266 176,260 184
+            C256 188,250 188,245 184 C238 178,232 168,228 156
+            C224 144,224 132,228 124 C230 120,234 118,240 118 Z"/>
+
+          <!-- 左前臂 -->
+          <path class="body-part part-skin" data-part="左前臂" d="
+            M82 184 C76 190,70 202,66 216 C62 230,64 244,70 252
+            C74 256,80 256,85 252 C92 246,98 236,102 224
+            C106 212,106 200,102 192 C100 188,96 186,90 186
+            C86 186,84 185,82 184 Z"/>
+
+          <!-- 右前臂 -->
+          <path class="body-part part-skin" data-part="右前臂" d="
+            M258 184 C264 190,270 202,274 216 C278 230,276 244,270 252
+            C266 256,260 256,255 252 C248 246,242 236,238 224
+            C234 212,234 200,238 192 C240 188,244 186,250 186
+            C254 186,256 185,258 184 Z"/>
+
+          <!-- 左手 -->
+          <path class="body-part part-skin" data-part="左手" d="
+            M72 252 C66 256,62 264,60 272 C58 280,62 286,68 288
+            C74 290,80 288,84 284 C88 280,90 274,88 268
+            C86 262,82 258,78 256 C74 254,72 252,72 252 Z"/>
+
+          <!-- 右手 -->
+          <path class="body-part part-skin" data-part="右手" d="
+            M268 252 C274 256,278 264,280 272 C282 280,278 286,272 288
+            C266 290,260 288,256 284 C252 280,250 274,252 268
+            C254 262,258 258,262 256 C266 254,268 252,268 252 Z"/>
+
+          <!-- 后腰 -->
+          <path class="body-part part-shirt" data-part="后腰" d="
+            M148 170 C145 174,143 180,143 186 C143 192,146 196,152 198
+            C158 200,164 201,170 201 C176 201,182 200,188 198
+            C194 196,197 192,197 186 C197 180,195 174,192 170
+            C186 172,178 173,170 173 C162 173,154 172,148 170 Z"/>
+
+          <!-- 短裤 -->
+          <path class="body-part part-shorts" data-part="短裤" d="
+            M145 198 C140 202,136 210,135 220 C134 230,136 240,140 248
+            C144 254,150 256,158 254 C162 252,166 248,168 244
+            L170 240 L172 244 C174 248,178 252,182 254
+            C190 256,196 254,200 248 C204 240,206 230,205 220
+            C204 210,200 202,195 198
+            C190 200,182 201,170 201 C158 201,150 200,145 198 Z"/>
+          <!-- 短裤条纹 -->
+          <line x1="136" y1="225" x2="158" y2="225" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" pointer-events="none"/>
+          <line x1="182" y1="225" x2="204" y2="225" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" pointer-events="none"/>
+
+          <!-- 左大腿 -->
+          <path class="body-part part-skin" data-part="左大腿" d="
+            M145 248 C140 252,136 262,134 276 C132 290,134 306,140 318
+            C144 324,150 326,156 324 C162 322,166 316,168 308
+            C170 298,170 286,168 274 C166 262,162 254,158 250
+            C154 248,150 248,145 248 Z"/>
+
+          <!-- 右大腿 -->
+          <path class="body-part part-skin" data-part="右大腿" d="
+            M195 248 C200 252,204 262,206 276 C208 290,206 306,200 318
+            C196 324,190 326,184 324 C178 322,174 316,172 308
+            C170 298,170 286,172 274 C174 262,178 254,182 250
+            C186 248,190 248,195 248 Z"/>
+
+          <!-- 左膝 -->
+          <path class="body-part part-skin" data-part="左膝" d="
+            M142 320 C138 324,136 332,136 340 C136 348,140 354,148 356
+            C154 357,160 355,164 350 C168 345,168 338,166 332
+            C164 326,160 322,154 320 C150 319,146 319,142 320 Z"/>
+
+          <!-- 右膝 -->
+          <path class="body-part part-skin" data-part="右膝" d="
+            M198 320 C202 324,204 332,204 340 C204 348,200 354,192 356
+            C186 357,180 355,176 350 C172 345,172 338,174 332
+            C176 326,180 322,186 320 C190 319,194 319,198 320 Z"/>
+
+          <!-- 左小腿 -->
+          <path class="body-part part-skin" data-part="左小腿" d="
+            M144 354 C140 358,136 368,134 382 C132 396,134 410,140 420
+            C144 426,150 428,156 426 C162 424,166 418,168 410
+            C170 400,170 388,168 376 C166 366,162 358,158 354
+            C154 352,148 352,144 354 Z"/>
+
+          <!-- 右小腿 -->
+          <path class="body-part part-skin" data-part="右小腿" d="
+            M196 354 C200 358,204 368,206 382 C208 396,206 410,200 420
+            C196 426,190 428,184 426 C178 424,174 418,172 410
+            C170 400,170 388,172 376 C174 366,178 358,182 354
+            C186 352,192 352,196 354 Z"/>
+
+          <!-- 左袜子 -->
+          <path class="body-part part-socks" data-part="左脚" d="
+            M142 420 C138 424,134 432,132 440 C130 448,134 454,142 456
+            C148 457,154 456,158 452 C162 448,164 442,162 436
+            C160 430,156 426,152 424 C148 422,144 420,142 420 Z"/>
+          <!-- 袜子条纹 -->
+          <line x1="134" y1="436" x2="160" y2="436" stroke="#3b82f6" stroke-width="2" pointer-events="none"/>
+          <line x1="133" y1="444" x2="161" y2="444" stroke="#3b82f6" stroke-width="2" pointer-events="none"/>
+
+          <!-- 右袜子 -->
+          <path class="body-part part-socks" data-part="右脚" d="
+            M198 420 C202 424,206 432,208 440 C210 448,206 454,198 456
+            C192 457,186 456,182 452 C178 448,176 442,178 436
+            C180 430,184 426,188 424 C192 422,196 420,198 420 Z"/>
+          <!-- 袜子条纹 -->
+          <line x1="180" y1="436" x2="206" y2="436" stroke="#3b82f6" stroke-width="2" pointer-events="none"/>
+          <line x1="179" y1="444" x2="207" y2="444" stroke="#3b82f6" stroke-width="2" pointer-events="none"/>
+
+          <!-- 左球鞋 -->
+          <path class="body-part part-shoes" data-part="左脚" d="
+            M138 454 C132 456,126 462,124 470 C122 478,126 484,134 486
+            C142 488,150 486,156 482 C162 478,164 472,162 466
+            C160 460,154 456,148 454 C144 453,140 453,138 454 Z"/>
+          <!-- 鞋头白 -->
+          <path d="M124 470 C122 478,126 484,134 486 C138 487,142 486,146 484 C148 480,148 476,146 472 C144 468,140 466,136 466 C132 466,128 468,124 470 Z" fill="#f8fafc" opacity="0.4" pointer-events="none"/>
+
+          <!-- 右球鞋 -->
+          <path class="body-part part-shoes" data-part="右脚" d="
+            M202 454 C208 456,214 462,216 470 C218 478,214 484,206 486
+            C198 488,190 486,184 482 C178 478,176 472,178 466
+            C180 460,186 456,192 454 C196 453,200 453,202 454 Z"/>
+          <!-- 鞋头白 -->
+          <path d="M216 470 C218 478,214 484,206 486 C202 487,198 486,194 484 C192 480,192 476,194 472 C196 468,200 466,204 466 C208 466,212 468,216 470 Z" fill="#f8fafc" opacity="0.4" pointer-events="none"/>
+        </svg>
+        <div class="part-popup" id="partPopup">
+          <div class="popup-title" id="popupTitle">部位</div>
+          <div class="popup-btns">
+            <button class="popup-btn strengthen" onclick="markPart('strengthened')">强化</button>
+            <button class="popup-btn injure" onclick="markPart('injured')">受伤</button>
+            <button class="popup-btn clear" onclick="markPart('normal')">清除</button>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot normal"></div>正常</div>
+        <div class="legend-item"><div class="legend-dot str"></div>强化</div>
+        <div class="legend-item"><div class="legend-dot inj"></div>受伤</div>
+      </div>
+      <div class="part-tags" id="partTags"></div>
+    </div>
+
+    <!-- 能力六边形 -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 能力评估</div>
+      <div class="radar-wrap">
+        <svg class="radar-svg" viewBox="0 0 300 300" id="radarSvg"></svg>
+      </div>
+      <div class="radar-click-hint">点击下方能力项增加评分 (0-6)</div>
+      <div class="skill-list" id="skillList" style="margin-top:16px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 可敬的对手</div>
+      <input type="text" id="opponent" placeholder="填写你本场最敬佩的对手名字">
+    </div>
+
+    <button class="btn-primary" onclick="generateReport()">生成分析报告</button>
+    <button class="btn-secondary" onclick="viewHistory()">查看历史记录</button>
+  </div>
+
+  <!-- 结果页 -->
+  <div id="resultSection" class="result-section">
+    <div class="result-header">
+      <h2 id="resName"></h2>
+      <div class="meta" id="resDate"></div>
+      <div class="divider"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 身体状态</div>
+      <div class="body-summary" id="bodySummary"></div>
+      <div id="bodyStatusText" style="text-align:center;font-size:12px;margin-top:8px;color:rgba(255,255,255,0.4);"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="dot"></span> 能力图</div>
+      <div class="radar-result" id="radarResult"></div>
+    </div>
+
+    <div class="card" id="opponentCard" style="display:none;">
+      <div class="card-title"><span class="dot"></span> 可敬的对手</div>
+      <div id="resOpponent" style="font-size:18px;font-weight:700;text-align:center;padding:8px 0;color:#4ade80;"></div>
+    </div>
+
+    <button class="btn-primary" onclick="shareReport()">分享到微信群</button>
+    <button class="btn-secondary" onclick="backToForm()">返回记录</button>
+    <button class="btn-secondary" onclick="viewHistory()">查看历史记录</button>
+    <div class="share-tip">点击「分享到微信群」复制报告文本，粘贴到群里即可</div>
+  </div>
+
+  <!-- 历史记录 -->
+  <div id="historySection" class="result-section">
+    <div class="result-header">
+      <h2>历史记录</h2>
+      <div class="meta">点击查看详情</div>
+      <div class="divider"></div>
+    </div>
+    <div id="historyList"></div>
+    <button class="btn-secondary" onclick="backToForm()" style="margin-top:16px;">返回记录</button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'football_v2_records';
+const SKILLS = ['射门','防守','速度','耐力','传球','盘带'];
+const SKILL_ICONS = {'射门':'🎯','防守':'🛡️','速度':'⚡','耐力':'🔋','传球':'🤝','盘带':'🎩'};
+const ALL_PARTS = ['头部','脖子','左肩','右肩','胸部','腹部','左上臂','右上臂','左前臂','右前臂','左手','右手','后腰','左大腿','右大腿','左膝','右膝','左小腿','右小腿','左脚','右脚'];
+
+let bodyState = {};
+let currentPart = null;
+let skillValues = {};
+SKILLS.forEach(s => skillValues[s] = 0);
+
+function getRecords() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch(e) { return []; }
+}
+function saveRecord(r) {
+  const records = getRecords();
+  records.unshift(r);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+}
+
+// ==================== 日期 ====================
+function initDates() {
+  const sel = document.getElementById('matchDate');
+  const today = new Date();
+  for (let i = 0; i < 30; i++) {
+    const d = new Date(today); d.setDate(today.getDate() - i);
+    const v = d.toISOString().split('T')[0];
+    const t = i===0?'今天':i===1?'昨天':`${d.getMonth()+1}月${d.getDate()}日`;
+    const o = document.createElement('option');
+    o.value = v; o.textContent = `${v} ${t}`;
+    sel.appendChild(o);
+  }
+}
+initDates();
+
+// ==================== 部位标签 ====================
+function buildPartTags() {
+  const container = document.getElementById('partTags');
+  container.innerHTML = '';
+  ALL_PARTS.forEach(part => {
+    const tag = document.createElement('div');
+    tag.className = 'part-tag';
+    tag.textContent = part;
+    tag.dataset.part = part;
+    tag.addEventListener('click', () => {
+      const svgPart = document.querySelector(`#bodyMapSvg .body-part[data-part="${part}"]`);
+      if (svgPart) svgPart.dispatchEvent(new Event('click'));
+    });
+    container.appendChild(tag);
+  });
+}
+buildPartTags();
+
+function updatePartTags() {
+  document.querySelectorAll('.part-tag').forEach(tag => {
+    const part = tag.dataset.part;
+    const status = bodyState[part];
+    tag.classList.remove('active-str', 'active-inj');
+    if (status === 'strengthened') tag.classList.add('active-str');
+    if (status === 'injured') tag.classList.add('active-inj');
+  });
+}
+
+// ==================== 六边形雷达图 ====================
+function drawRadar(svgId, values, interactive) {
+  const svg = document.getElementById(svgId);
+  svg.innerHTML = '';
+  const cx = 150, cy = 150, R = 100;
+  const n = 6;
+  const angles = [];
+  for (let i = 0; i < n; i++) {
+    angles.push(-Math.PI/2 + (2*Math.PI*i/n));
+  }
+
+  function pt(angle, r) {
+    return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+  }
+
+  // Grid
+  for (let lvl = 1; lvl <= 6; lvl++) {
+    const r = R * lvl / 6;
+    const pts = angles.map(a => pt(a, r));
+    const d = pts.map((p,i) => (i===0?'M':'L')+p.x+' '+p.y).join(' ')+' Z';
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', d);
+    path.setAttribute('class','radar-hex-grid');
+    svg.appendChild(path);
+  }
+
+  // Axis lines
+  angles.forEach(a => {
+    const p = pt(a, R);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', cx); line.setAttribute('y1', cy);
+    line.setAttribute('x2', p.x); line.setAttribute('y2', p.y);
+    line.setAttribute('class','radar-hex-line');
+    svg.appendChild(line);
+  });
+
+  // Data polygon
+  const dataPts = angles.map((a, i) => {
+    const v = values[SKILLS[i]] || 0;
+    const r = R * v / 6;
+    return pt(a, Math.max(r, 0));
+  });
+  const dataD = dataPts.map((p,i) => (i===0?'M':'L')+p.x+' '+p.y).join(' ')+' Z';
+  const dataPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  dataPath.setAttribute('d', dataD);
+  dataPath.setAttribute('class','radar-hex-data');
+  const hasAny = Object.values(values).some(v => v > 0);
+  if (hasAny) dataPath.classList.add('full');
+  svg.appendChild(dataPath);
+
+  // Dots
+  dataPts.forEach((p, i) => {
+    if ((values[SKILLS[i]] || 0) > 0) {
+      const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+      c.setAttribute('class','radar-dot');
+      svg.appendChild(c);
+    }
+  });
+
+  // Labels & Values
+  angles.forEach((a, i) => {
+    const v = values[SKILLS[i]] || 0;
+    const labelR = R + 26;
+    const lp = pt(a, labelR);
+    const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+    label.setAttribute('x', lp.x); label.setAttribute('y', lp.y - 8);
+    label.setAttribute('class','radar-label');
+    label.textContent = SKILLS[i];
+    svg.appendChild(label);
+
+    const valR = R + 40;
+    const vp = pt(a, valR);
+    const valText = document.createElementNS('http://www.w3.org/2000/svg','text');
+    valText.setAttribute('x', vp.x); valText.setAttribute('y', vp.y - 2);
+    if (v > 0) {
+      valText.setAttribute('class','radar-value');
+    } else {
+      valText.setAttribute('class','radar-value-zero');
+    }
+    valText.textContent = v;
+    svg.appendChild(valText);
+  });
+}
+
+// ==================== 技能选择器 ====================
+function buildSkillList() {
+  const list = document.getElementById('skillList');
+  list.innerHTML = '';
+  SKILLS.forEach(skill => {
+    const row = document.createElement('div');
+    row.className = 'skill-row';
+    row.innerHTML = `
+      <span class="skill-icon">${SKILL_ICONS[skill]}</span>
+      <span class="skill-name">${skill}</span>
+      <span class="skill-val-box" id="valbox-${skill}">0</span>
+    `;
+    row.addEventListener('click', () => {
+      skillValues[skill] = (skillValues[skill] + 1) % 7;
+      updateSkillUI(skill);
+      drawRadar('radarSvg', skillValues, true);
+    });
+    list.appendChild(row);
+    updateSkillUI(skill);
+  });
+}
+
+function updateSkillUI(skill) {
+  const v = skillValues[skill];
+  const box = document.getElementById('valbox-' + skill);
+  box.textContent = v;
+  box.className = 'skill-val-box' + (v > 0 ? ' active' : '');
+}
+
+buildSkillList();
+drawRadar('radarSvg', skillValues, true);
+
+// ==================== 肌肉图交互 ====================
+const popup = document.getElementById('partPopup');
+const popupTitle = document.getElementById('popupTitle');
+
+document.querySelectorAll('#bodyMapSvg .body-part').forEach(part => {
+  part.addEventListener('click', e => {
+    e.stopPropagation();
+    currentPart = part;
+    const name = part.getAttribute('data-part');
+    popupTitle.textContent = name;
+    const rect = part.getBoundingClientRect();
+    const cr = part.closest('.body-map-wrap').getBoundingClientRect();
+    popup.style.left = (rect.left - cr.left + rect.width/2 - 75) + 'px';
+    popup.style.top = (rect.top - cr.top - 55) + 'px';
+    popup.style.display = 'block';
+  });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.part-popup') && !e.target.classList.contains('body-part')) {
+    popup.style.display = 'none';
+  }
+});
+
+function markPart(status) {
+  if (!currentPart) return;
+  const name = currentPart.getAttribute('data-part');
+  currentPart.classList.remove('strengthened', 'injured');
+  if (status !== 'normal') {
+    currentPart.classList.add(status);
+    bodyState[name] = status;
+  } else {
+    delete bodyState[name];
+  }
+  popup.style.display = 'none';
+  updatePartTags();
+}
+
+// ==================== 生成报告 ====================
+function generateReport() {
+  const name = document.getElementById('playerName').value.trim();
+  const date = document.getElementById('matchDate').value;
+  if (!name) { alert('请输入你的名字'); return; }
+  if (!date) { alert('请选择比赛日期'); return; }
+
+  const record = {
+    id: Date.now(), name, date,
+    bodyState: {...bodyState},
+    skillValues: {...skillValues},
+    opponent: document.getElementById('opponent').value.trim(),
+    createdAt: new Date().toISOString()
+  };
+  saveRecord(record);
+  showResult(record);
+}
+
+function showResult(record) {
+  document.getElementById('inputSection').style.display = 'none';
+  document.getElementById('historySection').style.display = 'none';
+  document.getElementById('resultSection').style.display = 'block';
+  window.scrollTo(0,0);
+
+  document.getElementById('resName').textContent = record.name;
+  document.getElementById('resDate').textContent = record.date;
+
+  // Body
+  const sc = document.getElementById('bodySummary');
+  sc.innerHTML = '';
+  const svg = document.getElementById('bodyMapSvg').cloneNode(true);
+  svg.classList.add('body-map-svg');
+  svg.querySelectorAll('.body-part').forEach(p => {
+    p.style.pointerEvents = 'none';
+    const n = p.getAttribute('data-part');
+    const s = record.bodyState[n];
+    p.classList.remove('strengthened','injured');
+    if (s) p.classList.add(s);
+  });
+  const pp = svg.querySelector('.part-popup');
+  if (pp) pp.remove();
+  // 移除所有非body-part的装饰元素（保持简洁）
+  svg.querySelectorAll('ellipse[fill*="rgba(0,0,0"]').forEach(el => el.remove());
+  sc.appendChild(svg);
+
+  const strParts = Object.entries(record.bodyState).filter(([k,v])=>v==='strengthened').map(([k])=>k);
+  const injParts = Object.entries(record.bodyState).filter(([k,v])=>v==='injured').map(([k])=>k);
+  let statusHtml = '<div class="status-tags">';
+  if (strParts.length) strParts.forEach(p => { statusHtml += `<span class="status-tag str">强化: ${p}</span>`; });
+  if (injParts.length) injParts.forEach(p => { statusHtml += `<span class="status-tag inj">受伤: ${p}</span>`; });
+  if (!strParts.length && !injParts.length) statusHtml += '<span class="status-tag str">身体状况良好</span>';
+  statusHtml += '</div>';
+  document.getElementById('bodyStatusText').innerHTML = statusHtml;
+
+  // Radar
+  const rc = document.getElementById('radarResult');
+  rc.innerHTML = '<svg class="radar-svg" viewBox="0 0 300 300" id="resultRadar"></svg>';
+  drawRadar('resultRadar', record.skillValues || {}, false);
+
+  // 对手
+  const oppCard = document.getElementById('opponentCard');
+  if (record.opponent) {
+    oppCard.style.display = 'block';
+    document.getElementById('resOpponent').textContent = record.opponent;
+  } else {
+    oppCard.style.display = 'none';
+  }
+
+  document.getElementById('resultSection').dataset.record = JSON.stringify(record);
+}
+
+// ==================== 分享 ====================
+function shareReport() {
+  const rec = JSON.parse(document.getElementById('resultSection').dataset.record || '{}');
+  if (!rec.name) return;
+
+  const str = Object.entries(rec.bodyState||{}).filter(([k,v])=>v==='strengthened').map(([k])=>k);
+  const inj = Object.entries(rec.bodyState||{}).filter(([k,v])=>v==='injured').map(([k])=>k);
+  const sv = rec.skillValues || {};
+
+  let text = `⚽ ${rec.name} 比赛报告\n📅 ${rec.date}\n\n`;
+  if (str.length) text += `💪 强化: ${str.join('、')}\n`;
+  if (inj.length) text += `🩹 受伤: ${inj.join('、')}\n`;
+  if (!str.length && !inj.length) text += `✅ 身体状态良好\n`;
+  text += `\n📊 能力值:\n`;
+  SKILLS.forEach(s => {
+    const v = sv[s] || 0;
+    const bar = '●'.repeat(v) + '○'.repeat(6-v);
+    text += `  ${s}: ${bar} ${v}/6\n`;
+  });
+  if (rec.opponent) text += `\n🏆 可敬的对手: ${rec.opponent}`;
+  text += `\n—— Football Tracker`;
+
+  navigator.clipboard.writeText(text).then(() => {
+    alert('已复制到剪贴板，粘贴到微信群即可分享 ⚽');
+  }).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    alert('已复制到剪贴板，粘贴到微信群即可分享 ⚽');
+  });
+}
+
+// ==================== 历史记录 ====================
+function viewHistory() {
+  document.getElementById('inputSection').style.display = 'none';
+  document.getElementById('resultSection').style.display = 'none';
+  document.getElementById('historySection').style.display = 'block';
+  window.scrollTo(0,0);
+
+  const list = document.getElementById('historyList');
+  const records = getRecords();
+  if (!records.length) {
+    list.innerHTML = '<div style="text-align:center;color:rgba(255,255,255,0.25);padding:40px;">暂无记录</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  records.forEach(rec => {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const str = Object.entries(rec.bodyState||{}).filter(([k,v])=>v==='strengthened').map(([k])=>k);
+    const inj = Object.entries(rec.bodyState||{}).filter(([k,v])=>v==='injured').map(([k])=>k);
+    const sv = rec.skillValues || {};
+
+    let tagsHtml = '';
+    str.forEach(p => { tagsHtml += `<span class="h-tag">${p}强化</span>`; });
+    inj.forEach(p => { tagsHtml += `<span class="h-tag inj">${p}受伤</span>`; });
+    SKILLS.forEach(s => {
+      if ((sv[s]||0) > 0) tagsHtml += `<span class="h-tag skill">${s} ${sv[s]}</span>`;
+    });
+    if (rec.opponent) tagsHtml += `<span class="h-tag" style="background:rgba(250,204,21,0.1);color:#facc15;border-color:rgba(250,204,21,0.2);">🏆 对手: ${rec.opponent}</span>`;
+
+    item.innerHTML = `
+      <div class="h-top"><span class="h-name">${rec.name}</span><span class="h-date">${rec.date}</span></div>
+      <div class="h-tags">${tagsHtml || '<span style="color:rgba(255,255,255,0.2);font-size:12px;">无标记</span>'}</div>
+    `;
+    item.addEventListener('click', () => showResult(rec));
+    list.appendChild(item);
+  });
+}
+
+function backToForm() {
+  document.getElementById('resultSection').style.display = 'none';
+  document.getElementById('historySection').style.display = 'none';
+  document.getElementById('inputSection').style.display = 'block';
+  window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>
